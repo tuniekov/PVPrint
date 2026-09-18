@@ -4,28 +4,33 @@
       <template v-if="compact">
         <button
           type="button"
-          class="tan-action-btn p-button-success"
+          class="tan-action-btn p-button-secondary"
           :title="printerLabel"
           :disabled="printing"
           @click="handlePrintClick"
         ><i class="pi pi-print"></i></button>
         <button
           type="button"
-          class="tan-action-btn p-button-success"
+          class="tan-action-btn p-button-secondary"
           :disabled="printing"
           @click.stop="toggleMenu"
         ><i class="pi pi-chevron-down"></i></button>
       </template>
       <template v-else>
+        <!-- Печать и выбор принтера — нейтральные: это выгрузка, а не главное
+             действие страницы. Акцент оставлен тому, ради чего на страницу
+             пришли (сохранить, вставить строку). -->
         <Button
           :label="printerLabel"
           icon="pi pi-print"
+          severity="secondary"
           @click="handlePrintClick"
           :disabled="printing"
           :loading="printing"
         />
         <Button
           icon="pi pi-chevron-down"
+          severity="secondary"
           @click.stop="toggleMenu"
           :disabled="printing"
         />
@@ -600,14 +605,15 @@ watch(() => props.pageKey, () => {
 .tan-action-btn:hover { background: var(--p-surface-200, #e9ecef); }
 .tan-action-btn:disabled { opacity: .55; cursor: default; }
 
-.tan-action-btn.p-button-success {
-  background: var(--p-button-success-background, #22c55e);
-  color: var(--p-button-success-color, #fff);
-  border-color: var(--p-button-success-border-color, #22c55e);
+.tan-action-btn.p-button-secondary {
+  background: var(--gts-surface);
+  color: var(--gts-ink-2);
+  border-color: var(--gts-line-strong);
 }
-.tan-action-btn.p-button-success:hover {
-  background: var(--p-button-success-hover-background, #16a34a);
-  border-color: var(--p-button-success-hover-border-color, #16a34a);
+.tan-action-btn.p-button-secondary:hover {
+  background: var(--gts-surface-2);
+  color: var(--gts-ink);
+  border-color: var(--gts-line-strong);
 }
 
 .print-menu {
