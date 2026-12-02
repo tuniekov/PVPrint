@@ -215,6 +215,16 @@ async function generatePDF(html, options = {}) {
 
 // Печать PDF
 async function printPDF(pdfPath, printerName, options = {}) {
+    // Пробный режим (PRINTSERVER_DRY_RUN=1): на принтер не отправляем, PDF кладём в temp/dry — для проверки на деве
+    if (process.env.PRINTSERVER_DRY_RUN === '1') {
+        const dryDir = path.join(tempDir, 'dry');
+        if (!fs.existsSync(dryDir)) fs.mkdirSync(dryDir, { recursive: true });
+        const safe = String(printerName).replace(/[^\wа-яё.-]+/gi, '_');
+        const dest = path.join(dryDir, `${new Date().toISOString().replace(/[:.]/g, '-')}_${safe}.pdf`);
+        await fs.promises.copyFile(pdfPath, dest);
+        log('info', `ПРОБНЫЙ РЕЖИМ: не печатаем на «${printerName}», PDF сохранён: ${dest}`);
+        return;
+    }
     const osType = getOS();
     const copies = options.copies || 1;
     

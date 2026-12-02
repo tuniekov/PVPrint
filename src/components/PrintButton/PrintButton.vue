@@ -187,6 +187,15 @@ const generatePDF = async (html, options = {}) => {
     
     const pdfOptions = options.printOptions || printOptions.value
 
+    // Виртуальный HTML-принтер: форма открывается страницей — печать штатным диалогом браузера (Ctrl+P, лист и поля —
+    // из @page формы), код — Ctrl+U. PDF не собираем
+    if (selectedPrinter.value?.short_name === 'html') {
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+      window.open(url, '_blank')
+      setTimeout(() => URL.revokeObjectURL(url), 600000)
+      return { success: true, message: 'Форма открыта в новой вкладке: печать — Ctrl+P, код — Ctrl+U' }
+    }
+
     // Сначала — принт-сервер (тот же Chrome, что при прямой печати: PDF и бумага одинаковые, текст векторный).
     // Нет сервера или старый без /pdf — собираем в браузере (html2pdf), как раньше
     try {
