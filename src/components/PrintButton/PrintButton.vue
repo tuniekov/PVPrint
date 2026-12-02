@@ -81,6 +81,7 @@
         <div class="param-group">
           <label>Ориентация:</label>
           <select v-model="printOptions.orientation">
+            <option value="auto">Авто (по ширине таблицы)</option>
             <option value="portrait">Книжная</option>
             <option value="landscape">Альбомная</option>
           </select>
@@ -184,8 +185,26 @@ const generatePDF = async (html, options = {}) => {
       ? `${options.pageKey || props.pageKey}_${timestamp}.pdf`
       : `document_${timestamp}.pdf`
     
-    // Настройки для html2pdf
     const pdfOptions = options.printOptions || printOptions.value
+
+    // Сначала — принт-сервер (тот же Chrome, что при прямой печати: PDF и бумага одинаковые, текст векторный).
+    // Нет сервера или старый без /pdf — собираем в браузере (html2pdf), как раньше
+    try {
+      const r = await api_pvPrinter.action('pvprint/pdf', { html, options: { format: pdfOptions.format, orientation: pdfOptions.orientation } })
+      if (r?.success && r.data?.pdf) {
+        const bin = atob(r.data.pdf)
+        const bytes = new Uint8Array(bin.length)
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
+        window.open(url, '_blank')
+        setTimeout(() => URL.revokeObjectURL(url), 60000)
+        return { success: true, filename, message: 'PDF создан и открыт в новой вкладке' }
+      }
+    } catch (e) { /* принт-сервер недоступен — ниже html2pdf */ }
+
+    // Настройки для html2pdf (запасной путь). Ориентацию «auto» решила вёрстка (@page) — берём её из HTML
+    const cssLandscape = /@page\s*\{[^}]*landscape/i.test(html)
+    const orientation = pdfOptions.orientation === 'auto' ? (cssLandscape ? 'landscape' : 'portrait') : pdfOptions.orientation
     const opt = {
       margin: [10, 10, 10, 10],
       filename: filename,
@@ -194,8 +213,10 @@ const generatePDF = async (html, options = {}) => {
       jsPDF: { 
         unit: 'mm', 
         format: pdfOptions.format.toLowerCase(),
-        orientation: pdfOptions.orientation 
-      }
+        orientation
+      },
+      // строку таблицы не резать между листами
+      pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' }
     }
     
     // Генерация PDF и получение blob

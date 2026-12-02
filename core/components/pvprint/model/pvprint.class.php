@@ -130,6 +130,44 @@ class PVPrint
      * @param int $serverId ID принт-сервера (опционально, определяется автоматически)
      * @return array Результат операции
      */
+    /**
+     * PDF из HTML на принт-сервере без печати (POST /pdf): тот же Chrome, что при прямой печати, — PDF в браузере и на
+     * бумаге одинаковые. Сервер — первый активный. Ответ: data.pdf — base64.
+     */
+    public function pdfHTML($html, $pageOptions = [])
+    {
+        if ($html === '') return $this->error('HTML код не может быть пустым');
+        $server = $this->modx->getObject('pvPrintServer', ['active' => 1]);
+        if (!$server) return $this->error('Принт-сервер не найден или неактивен');
+        $serverUrl = rtrim($server->get('url'), '/');
+        $apiKey = $server->get('api_key');
+        if (empty($serverUrl) || empty($apiKey)) return $this->error('Некорректная конфигурация принт-сервера');
+        $options = [
+            'format' => $pageOptions['format'] ?? 'A4',
+            'orientation' => $pageOptions['orientation'] ?? 'portrait',
+        ];
+        $ch = curl_init($serverUrl . '/pdf');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-API-Key: ' . $apiKey],
+            CURLOPT_POSTFIELDS => json_encode(['html' => $html, 'options' => $options]),
+            CURLOPT_TIMEOUT => 60,
+            CURLOPT_CONNECTTIMEOUT => 5,
+        ]);
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+        if ($curlError) return $this->error('Принт-сервер недоступен: ' . $curlError);
+        $result = json_decode((string)$response, true);
+        if ($httpCode !== 200 || empty($result['success']) || empty($result['pdf'])) {
+            // старый принт-сервер без /pdf — 404: браузер соберёт PDF сам
+            return $this->error('PDF на принт-сервере не собран (HTTP ' . $httpCode . ')' . (!empty($result['error']) ? ': ' . $result['error'] : ''));
+        }
+        return $this->success('PDF', ['pdf' => $result['pdf']]);
+    }
+
     public function printHTML($html, $printer, $pageOptions = [], $serverId = null)
     {
         $printerName = $printer;
@@ -609,6 +647,11 @@ class PVPrint
             break;
             case 'print':
                 return $this->print($data);
+            break;
+            // PDF без печати (кнопка «PDF» / виртуальный принтер) — тот же движок, что прямая печать
+            case 'pdf':
+                if (!$this->modx->user->id) return $this->error('Доступ запрещен');
+                return $this->pdfHTML((string)($data['html'] ?? ''), (array)($data['options'] ?? []));
             break;
             default:
                 return $this->error("Неизвестное действие: {$action}");

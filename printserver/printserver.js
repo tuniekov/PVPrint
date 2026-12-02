@@ -184,7 +184,15 @@ async function generatePDF(html, options = {}) {
         const page = await browser.newPage();
         await page.setContent(html, { waitUntil: 'networkidle0' });
         
-        const pdfOptions = {
+        // HTML сам задаёт лист (@page size и margin — вёрстка печати gtsAPI): размер и поля берём из него, иначе
+        // таблица, рассчитанная по ширине листа в мм, легла бы на другие поля. Без @page — как раньше, из опций
+        const cssPage = /@page\s*\{/i.test(html);
+        const pdfOptions = cssPage ? {
+            format: options.format || 'A4',
+            landscape: options.orientation === 'landscape',
+            preferCSSPageSize: true,
+            printBackground: true
+        } : {
             format: options.format || 'A4',
             landscape: options.orientation === 'landscape',
             margin: options.margin || {
@@ -394,7 +402,8 @@ function validatePrintOptions(options) {
         errors.push(`Неверный формат: ${options.format}. Допустимые: ${validFormats.join(', ')}`);
     }
     
-    const validOrientations = ['portrait', 'landscape'];
+    // auto — лист выбирает вёрстка печати (@page в HTML); без неё — книжная
+    const validOrientations = ['portrait', 'landscape', 'auto'];
     if (options.orientation && !validOrientations.includes(options.orientation)) {
         errors.push(`Неверная ориентация: ${options.orientation}. Допустимые: ${validOrientations.join(', ')}`);
     }
@@ -502,6 +511,40 @@ const server = http.createServer(async (req, res) => {
         return;
     }
     
+    // Обработка POST /pdf — тот же PDF, что ушёл бы на принтер, но без печати: отдаём файл (base64 в JSON).
+    // Для «PDF» в браузере — один движок с прямой печатью, результат одинаковый
+    if (method === 'POST' && url === '/pdf') {
+        try {
+            const body = await parseBody(req);
+            const apiKey = req.headers['x-api-key'] || body.api_key;
+            if (!apiKey) {
+                sendJSON(res, 401, { success: false, error: 'API ключ не предоставлен' });
+                return;
+            }
+            if (!validateApiKey(apiKey)) {
+                sendJSON(res, 403, { success: false, error: 'Неверный API ключ' });
+                return;
+            }
+            if (!body.html) {
+                sendJSON(res, 400, { success: false, error: 'Поле html обязательно' });
+                return;
+            }
+            const options = body.options || {};
+            const validationErrors = validatePrintOptions(options);
+            if (validationErrors.length > 0) {
+                sendJSON(res, 400, { success: false, error: 'Ошибки валидации', errors: validationErrors });
+                return;
+            }
+            const pdfBuffer = await generatePDF(body.html, options);
+            log('info', `PDF без печати: ${pdfBuffer.length} байт`);
+            sendJSON(res, 200, { success: true, pdf: Buffer.from(pdfBuffer).toString('base64') });
+        } catch (error) {
+            log('error', 'Ошибка генерации PDF:', error.message);
+            sendJSON(res, 500, { success: false, error: error.message });
+        }
+        return;
+    }
+
     // Обработка POST /print
     if (method === 'POST' && url === '/print') {
         try {
